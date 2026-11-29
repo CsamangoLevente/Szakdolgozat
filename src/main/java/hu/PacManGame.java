@@ -3,6 +3,7 @@ package hu;
 
 import javafx.scene.canvas.Canvas;
 import javafx.scene.image.Image;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Pane;
 
 import java.io.IOException;
@@ -48,6 +49,12 @@ public class PacManGame extends Pane {
 
     private volatile GameClient gameClient;
 
+    private boolean gameStarted = false;
+
+    private boolean playerDisconnected = false;
+
+    private boolean restartRequested = false;
+
 
     public PacManGame() {
 
@@ -78,7 +85,7 @@ public class PacManGame extends Pane {
         setupInput();
 
         // Kezdőállapot kirajzolása
-        renderer.draw(pacman, pacman2, ghosts, walls, food, gameState);
+        renderGame();
 
         //A kapcsolat elindítása
         connectToServer();
@@ -95,9 +102,28 @@ public class PacManGame extends Pane {
 
 
 
+
     private void setupInput() {
 
         setOnKeyPressed(e -> {
+
+            GameClient client = gameClient;
+
+
+            if (e.getCode() == KeyCode.R) {
+                if ((gameState.isGameOver() || gameState.isGameWon())
+                        && !restartRequested
+                        && !playerDisconnected
+                        && client != null
+                        && client.getPlayerId() != 0) {
+                    restartRequested = true;
+                    client.sendRestart();
+                    renderGame();
+                }
+                return;
+            }
+
+
 
             Direction newDirection = switch (e.getCode()) {
                 case UP, W -> Direction.UP;
@@ -111,13 +137,16 @@ public class PacManGame extends Pane {
                 return;
             }
 
-            GameClient client = gameClient;
+            if (gameStarted
+                    && !gameState.isGameOver()
+                    && client != null
+                    && client.getPlayerId() != 0) {
 
-            if (client != null && client.getPlayerId() != 0) {
                 sendPlayerDirection(newDirection);
             }
         });
     }
+
 
 
     private Image loadImage(String name) {
@@ -243,6 +272,148 @@ public class PacManGame extends Pane {
             pacman2.setDirection(direction);
             pacman2.updateSprite();
         }
-        renderer.draw(pacman, pacman2, ghosts, walls, food, gameState);
+        renderGame();
     }
+
+
+    public void updateFood(int row, int col, int score) {
+        food.removeFood(row, col);
+
+        gameState.setScore(score);
+
+        renderGame();
+    }
+
+
+    public void updateLives(int playerId, int lives) {
+        gameState.setLives(playerId, lives);
+
+        renderGame();
+    }
+
+
+
+    public void updateGhostPosition(
+            GhostType type,
+            int x,
+            int y,
+            Direction direction
+    ) {
+        for (Ghost ghost : ghosts) {
+            if (ghost.getType() == type) {
+                ghost.setX(x);
+                ghost.setY(y);
+                ghost.updateDirection(direction);
+                break;
+            }
+        }
+
+        renderGame();
+    }
+
+
+
+
+    public void startGame() {
+        playerDisconnected = false;
+
+        gameStarted = true;
+        gameState.start();
+
+        System.out.println("Mindkét játékos csatlakozott. A játék elindult!");
+
+        renderGame();
+    }
+
+
+
+    public void winGame(int score) {
+        gameStarted = false;
+        gameState.win();
+        gameState.setScore(score);
+
+        System.out.println("Győztetek!");
+        System.out.println("Végső pontszám: " + score);
+
+        renderGame();
+    }
+
+
+
+    public void loseGame(int score) {
+        gameStarted = false;
+        gameState.lose();
+        gameState.setScore(score);
+
+        System.out.println("Vesztettetek!");
+        System.out.println("Végső pontszám: " + score);
+
+        renderGame();
+    }
+
+
+
+    public void resetGame() {
+        System.out.println("Kliens játékállapotának visszaállítása...");
+
+        playerDisconnected = false;
+        restartRequested = false;
+
+        gameStarted = false;
+        gameState.restart();
+
+        loadMap();
+        resetPositions();
+
+        renderGame();
+
+        System.out.println("A kliens játékállapota visszaállítva!");
+    }
+
+
+
+
+    public void playerDisconnected(int playerId) {
+        gameStarted = false;
+        playerDisconnected = true;
+
+        System.out.println(
+                "A(z) " + playerId + ". játékos lecsatlakozott."
+        );
+
+        renderGame();
+    }
+
+
+
+
+
+
+
+
+
+    private void renderGame() {
+        renderer.draw(pacman, pacman2, ghosts, walls, food, gameState);
+
+        if (playerDisconnected) {
+            renderer.drawDisconnectedScreen();
+
+        } else if (gameState.isGameWon()) {
+            renderer.drawWinScreen(gameState.getScore());
+            renderer.drawRestartMessage(restartRequested);
+
+        } else if (gameState.isGameOver()) {
+            renderer.drawLoseScreen(gameState.getScore());
+            renderer.drawRestartMessage(restartRequested);
+
+        } else if (!gameStarted) {
+            renderer.drawWaitingScreen();
+        }
+    }
+
+
+
+
+
+
 }
