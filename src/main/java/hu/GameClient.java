@@ -1,23 +1,35 @@
 package hu;
 
+import javafx.application.Platform;
+
 import java.io.*;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-
-import javafx.application.Platform;
+import java.net.SocketTimeoutException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class GameClient {
 
     private static final String SERVER_IP = "127.0.0.1";
     private static final int PORT = 5000;
 
-    private Socket socket;
-    private PrintWriter writer;
+
+    private volatile Socket socket;
+    private volatile PrintWriter writer;
     private BufferedReader reader;
     private Thread receiverThread;
 
     private volatile int playerId = 0;
+    private volatile boolean intentionalDisconnect = false;
     private PacManGame pacManGame;
+
+    private static final int HEARTBEAT_INTERVAL = 3000;
+    private static final int READ_TIMEOUT = 15000;
+
+    private ScheduledExecutorService heartbeatExecutor;
 
 
     public int getPlayerId() {
@@ -30,27 +42,29 @@ public class GameClient {
     }
 
 
-
     public void connect() throws IOException {
-        socket = new Socket(SERVER_IP, PORT);
-
-        reader = new BufferedReader(
-                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
-        );
-
-        writer = new PrintWriter(
-                new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8),
-                true
-        );
-
+        socket = new Socket();
+        intentionalDisconnect = false;
+        try {
+            socket.connect(new InetSocketAddress(SERVER_IP, PORT), 5000);
+            socket.setSoTimeout(READ_TIMEOUT);
+            reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            writer = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+        } catch (IOException e) {
+            disconnect();
+            throw e;
+        }
         System.out.println("Sikeres csatlakozás!");
-
         receiverThread = new Thread(() -> {
+            boolean serverFull = false;
             try {
                 String response;
 
                 while ((response = reader.readLine()) != null) {
-                    System.out.println("Szerver: " + response);
+
+                    if (response.equals("PONG")) {
+                        continue;
+                    }
 
                     if (response.equals("PLAYER:1")) {
                         playerId = 1;
@@ -67,19 +81,26 @@ public class GameClient {
                             });
                         }
                     } else if (response.equals("RESET")) {
-                            if (pacManGame != null) {
-                                Platform.runLater(() -> {
-                                    pacManGame.resetGame();
-                                });
-                            }
-                    } else if (response.startsWith("DISCONNECTED:")) {
-                        int disconnectedPlayerId = Integer.parseInt(
-                                response.substring("DISCONNECTED:".length())
-                        );
+                        if (pacManGame != null) {
+                            Platform.runLater(() -> {
+                                pacManGame.resetGame();
+                            });
+                        }
+                    } else if (response.equals("SERVER_FULL")) {
+                        serverFull = true;
 
-                        System.out.println(
-                                "A(z) " + disconnectedPlayerId + ". játékos lecsatlakozott."
-                        );
+                        if (pacManGame != null) {
+                            Platform.runLater(() -> {
+                                pacManGame.serverFull();
+                            });
+                        }
+
+                        break;
+
+                    } else if (response.startsWith("DISCONNECTED:")) {
+                        int disconnectedPlayerId = Integer.parseInt(response.substring("DISCONNECTED:".length()));
+
+                        System.out.println("A(z) " + disconnectedPlayerId + ". játékos lecsatlakozott.");
 
                         if (pacManGame != null) {
                             Platform.runLater(() -> {
@@ -96,61 +117,110 @@ public class GameClient {
                     } else if (response.startsWith("LIVES:")) {
                         handleLives(response);
                     } else if (response.startsWith("WIN:")) {
-                    int score = Integer.parseInt(response.substring(4));
-                    Platform.runLater(() -> {
-                        pacManGame.winGame(score);
-                    });
+                        int score = Integer.parseInt(response.substring(4));
+                        Platform.runLater(() -> {
+                            pacManGame.winGame(score);
+                        });
                     } else if (response.startsWith("GAME_OVER:")) {
-                    int score = Integer.parseInt(
-                            response.substring("GAME_OVER:".length())
-                    );
+                        int score = Integer.parseInt(response.substring("GAME_OVER:".length()));
+                        Platform.runLater(() -> {
+                            pacManGame.loseGame(score);
+                        });
+                    }
+
+                }
+            } catch (SocketTimeoutException e) {
+                if (!intentionalDisconnect) {
+                    System.out.println("A szerver nem válaszolt időben.");
+                }
+            } catch (IOException e) {
+                if (!intentionalDisconnect) {
+                    System.out.println("Kapcsolat megszakadt: " + e.getMessage());
+                }
+            } finally {
+                closeConnection();
+                if (!serverFull && !intentionalDisconnect && pacManGame != null) {
                     Platform.runLater(() -> {
-                        pacManGame.loseGame(score);
+                        if (!intentionalDisconnect) {
+                            pacManGame.serverDisconnected();
+                        }
                     });
                 }
-
             }
 
-            } catch (IOException e) {
-                if (socket != null && !socket.isClosed()) {
-                    System.out.println(
-                            "Kapcsolat megszakadt: " + e.getMessage()
-                    );
-                }
-            }
         });
 
         receiverThread.setDaemon(true);
         receiverThread.start();
+
+        startHeartbeat();
     }
 
 
+    private synchronized void startHeartbeat() {
+        if (socket == null || intentionalDisconnect) {
+            return;
+        }
+
+        heartbeatExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "Heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
+
+        heartbeatExecutor.scheduleAtFixedRate(() -> {
+            PrintWriter output = writer;
+
+            if (output != null && !intentionalDisconnect) {
+                output.println("PING");
+
+                if (output.checkError()) {
+                    closeConnection();
+                }
+            }
+
+        }, 0, HEARTBEAT_INTERVAL, TimeUnit.MILLISECONDS);
+    }
+
 
     public void sendDirection(Direction direction) {
-        if (writer != null && direction != null) {
-            writer.println("MOVE:" + direction.name());
-            System.out.println("Elküldött irány: " + direction);
+        PrintWriter output = writer;
+        if (output != null && direction != null && !intentionalDisconnect) {
+            output.println("MOVE:" + direction.name());
         }
     }
 
 
-
     public void sendRestart() {
-        if (writer != null) {
-            writer.println("RESTART");
+        PrintWriter output = writer;
+        if (output != null && !intentionalDisconnect) {
+            output.println("RESTART");
             System.out.println("Újraindítási kérelem elküldve a szervernek.");
         }
     }
 
 
-
     public void disconnect() {
+        intentionalDisconnect = true;
+        closeConnection();
+    }
+
+
+    private synchronized void closeConnection() {
+        playerId = 0;
+        if (heartbeatExecutor != null) {
+            heartbeatExecutor.shutdownNow();
+            heartbeatExecutor = null;
+        }
         try {
             if (socket != null) {
                 socket.close();
             }
         } catch (IOException e) {
             System.err.println("Kapcsolat lezárási hiba: " + e.getMessage());
+        } finally {
+            socket = null;
+            writer = null;
         }
     }
 
@@ -176,7 +246,6 @@ public class GameClient {
     }
 
 
-
     private void handleLives(String message) {
         String[] parts = message.split(":");
 
@@ -189,16 +258,13 @@ public class GameClient {
             int lives = Integer.parseInt(parts[2]);
 
             if (pacManGame != null) {
-                Platform.runLater(() ->
-                        pacManGame.updateLives(playerId, lives)
-                );
+                Platform.runLater(() -> pacManGame.updateLives(playerId, lives));
             }
 
         } catch (NumberFormatException e) {
             System.out.println("Hibás LIVES üzenet: " + message);
         }
     }
-
 
 
     private void handleFood(String message) {
@@ -225,7 +291,6 @@ public class GameClient {
     }
 
 
-
     private void handleGhost(String message) {
         String[] parts = message.split(":");
 
@@ -240,48 +305,11 @@ public class GameClient {
             Direction direction = Direction.valueOf(parts[4]);
 
             if (pacManGame != null) {
-                Platform.runLater(() ->
-                        pacManGame.updateGhostPosition(type, x, y, direction)
-                );
+                Platform.runLater(() -> pacManGame.updateGhostPosition(type, x, y, direction));
             }
 
         } catch (IllegalArgumentException e) {
             System.out.println("Hibás GHOST üzenet: " + message);
-        }
-    }
-
-
-
-    public static void main(String[] args) {
-        GameClient client = new GameClient();
-        try {
-            client.connect();
-            BufferedReader console = new BufferedReader(new InputStreamReader(System.in));
-            System.out.println("Irányítás: W, A, S, D | Kilépés: exit");
-            String message;
-            while ((message = console.readLine()) != null) {
-                if (message.equalsIgnoreCase("exit")) {
-                    break;
-                }
-                Direction direction = switch (message.trim().toUpperCase()) {
-                    case "W" -> Direction.UP;
-                    case "S" -> Direction.DOWN;
-                    case "A" -> Direction.LEFT;
-                    case "D" -> Direction.RIGHT;
-                    default -> null;
-                };
-                if (direction != null) {
-                    client.sendDirection(direction);
-                } else {
-                    System.out.println("Ismeretlen parancs!");
-                }
-            }
-        } catch (IOException e) {
-            System.err.println(
-                    "Csatlakozási hiba: " + e.getMessage()
-            );
-        } finally {
-            client.disconnect();
         }
     }
 }

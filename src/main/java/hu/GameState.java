@@ -1,4 +1,3 @@
-
 package hu;
 
 public class GameState {
@@ -32,26 +31,6 @@ public class GameState {
 
     public boolean isGameWon() {
         return gameWon;
-    }
-
-    public boolean isStarted() {
-        return started;
-    }
-
-    public void addScore(int points) {
-        score += points;
-    }
-
-    public void loseLife(int player) {
-        if (player == 1 && lives1 > 0) {
-            lives1--;
-        } else if (player == 2 && lives2 > 0) {
-            lives2--;
-        }
-
-        if (lives1 <= 0 && lives2 <= 0) {
-            gameOver = true;
-        }
     }
 
     public void start() {

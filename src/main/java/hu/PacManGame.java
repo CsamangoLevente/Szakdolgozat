@@ -11,7 +11,6 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
-import java.util.Random;
 
 public class PacManGame extends Pane {
 
@@ -35,15 +34,13 @@ public class PacManGame extends Pane {
     private final Image pacmanRightImage;
 
 
-    private HashSet<GameObject> walls = new HashSet<>();
+    private final HashSet<GameObject> walls = new HashSet<>();
     private PacMan pacman;
     private PacMan pacman2;
-    private final Random random = new Random();
-    private ArrayList<Ghost> ghosts = new ArrayList<>();
+    private final ArrayList<Ghost> ghosts = new ArrayList<>();
     private final GameMap gameMap = new GameMap();
     private Food food;
 
-    private final Direction[] directions = Direction.values();
 
     private final GameState gameState = new GameState();
 
@@ -54,6 +51,11 @@ public class PacManGame extends Pane {
     private boolean playerDisconnected = false;
 
     private boolean restartRequested = false;
+
+    private boolean serverDisconnected = false;
+
+    private boolean connectionFailed = false;
+    private boolean serverFull = false;
 
 
     public PacManGame() {
@@ -101,8 +103,6 @@ public class PacManGame extends Pane {
     }
 
 
-
-
     private void setupInput() {
 
         setOnKeyPressed(e -> {
@@ -111,18 +111,13 @@ public class PacManGame extends Pane {
 
 
             if (e.getCode() == KeyCode.R) {
-                if ((gameState.isGameOver() || gameState.isGameWon())
-                        && !restartRequested
-                        && !playerDisconnected
-                        && client != null
-                        && client.getPlayerId() != 0) {
+                if ((gameState.isGameOver() || gameState.isGameWon()) && !restartRequested && !playerDisconnected && client != null && client.getPlayerId() != 0) {
                     restartRequested = true;
                     client.sendRestart();
                     renderGame();
                 }
                 return;
             }
-
 
 
             Direction newDirection = switch (e.getCode()) {
@@ -137,16 +132,12 @@ public class PacManGame extends Pane {
                 return;
             }
 
-            if (gameStarted
-                    && !gameState.isGameOver()
-                    && client != null
-                    && client.getPlayerId() != 0) {
+            if (gameStarted && !gameState.isGameOver() && client != null && client.getPlayerId() != 0) {
 
                 sendPlayerDirection(newDirection);
             }
         });
     }
-
 
 
     private Image loadImage(String name) {
@@ -157,43 +148,56 @@ public class PacManGame extends Pane {
         return new Image(Objects.requireNonNull(url, "Hiányzó resource: " + name).toExternalForm());
     }
 
+
     public void loadMap() {
         int playerCount = 0;
+
         walls.clear();
         ghosts.clear();
+
         food = new Food(ROW_COUNT, COLUMN_COUNT, TILE_SIZE);
         gameMap.loadWalls();
+
         for (int r = 0; r < ROW_COUNT; r++) {
             String row = gameMap.getMap()[r];
+
             for (int c = 0; c < COLUMN_COUNT; c++) {
                 char tileMapChar = row.charAt(c);
 
                 int x = c * TILE_SIZE;
                 int y = r * TILE_SIZE;
 
-                if (tileMapChar == 'X') { // wall
-                    GameObject wall = new GameObject(wallImage, x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                if (tileMapChar == 'X') {
+                    GameObject wall = new GameObject(wallImage, x, y, TILE_SIZE, TILE_SIZE);
                     walls.add(wall);
-                } else if (tileMapChar == 'b') { // blue ghost
-                    Ghost ghost = new Ghost(blueGhostImage, x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE, GhostType.BLUE);
+
+                } else if (tileMapChar == 'b') {
+                    Ghost ghost = new Ghost(blueGhostImage, x, y, TILE_SIZE, TILE_SIZE, GhostType.BLUE);
                     ghosts.add(ghost);
-                } else if (tileMapChar == 'o') { // orange ghost
-                    Ghost ghost = new Ghost(orangeGhostImage, x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE, GhostType.ORANGE);
+
+                } else if (tileMapChar == 'o') {
+                    Ghost ghost = new Ghost(orangeGhostImage, x, y, TILE_SIZE, TILE_SIZE, GhostType.ORANGE);
                     ghosts.add(ghost);
-                } else if (tileMapChar == 'p') { // pink ghost
-                    Ghost ghost = new Ghost(pinkGhostImage, x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE, GhostType.PINK);
+
+                } else if (tileMapChar == 'p') {
+                    Ghost ghost = new Ghost(pinkGhostImage, x, y, TILE_SIZE, TILE_SIZE, GhostType.PINK);
                     ghosts.add(ghost);
-                } else if (tileMapChar == 'r') { // red ghost
-                    Ghost ghost = new Ghost(redGhostImage, x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE, GhostType.RED);
+
+                } else if (tileMapChar == 'r') {
+                    Ghost ghost = new Ghost(redGhostImage, x, y, TILE_SIZE, TILE_SIZE, GhostType.RED);
                     ghosts.add(ghost);
+
                 } else if (tileMapChar == 'P') {
-                    PacMan player = new PacMan(x, y, TILE_SIZE, TILE_SIZE, TILE_SIZE, pacmanUpImage, pacmanDownImage, pacmanLeftImage, pacmanRightImage);
+                    PacMan player = new PacMan(x, y, TILE_SIZE, TILE_SIZE, pacmanUpImage, pacmanDownImage, pacmanLeftImage, pacmanRightImage);
+
                     if (playerCount == 0) {
                         pacman = player;
                     } else if (playerCount == 1) {
                         pacman2 = player;
                     }
+
                     playerCount++;
+
                 } else if (tileMapChar == ' ') {
                     food.addFood(r, c);
                 }
@@ -203,22 +207,13 @@ public class PacManGame extends Pane {
 
 
     public void resetPositions() {
-        pacman.reset();
-        pacman.setVelocity(0, 0);
         pacman.setDirection(Direction.RIGHT);
-        gameState.pause();
+        pacman2.setDirection(Direction.RIGHT);
+
         pacman.updateSprite();
-        for (Ghost ghost : ghosts) {
-            ghost.reset();
-        }
-        initializeGhosts();
-    }
+        pacman2.updateSprite();
 
-
-    private void initializeGhosts() {
-        for (Ghost ghost : ghosts) {
-            ghost.updateDirection(directions[random.nextInt(directions.length)]);
-        }
+        gameState.pause();
     }
 
 
@@ -233,7 +228,11 @@ public class PacManGame extends Pane {
 
             } catch (IOException e) {
                 System.err.println("Nem sikerült csatlakozni: " + e.getMessage());
+                javafx.application.Platform.runLater(() -> {
+                    connectionFailed();
+                });
             }
+
         });
         connectionThread.setDaemon(true);
         connectionThread.start();
@@ -241,21 +240,10 @@ public class PacManGame extends Pane {
 
 
     private void sendPlayerDirection(Direction direction) {
-        System.out.println("Billentyűzet iránya: " + direction);
         GameClient client = gameClient;
-        if (client == null) {
-            System.out.println("HIBA: GameClient még nincs csatlakoztatva!");
-            return;
-        }
-        int playerId = client.getPlayerId();
-        System.out.println("Játékos azonosítója: " + playerId);
-        if (playerId == 0) {
-            System.out.println("HIBA: A szerver még nem adott játékosazonosítót!");
-            return;
-        }
-        if (direction != null) {
+
+        if (client != null && client.getPlayerId() != 0 && direction != null) {
             client.sendDirection(direction);
-            System.out.println("Irány elküldve a szervernek: " + direction);
         }
     }
 
@@ -292,26 +280,17 @@ public class PacManGame extends Pane {
     }
 
 
-
-    public void updateGhostPosition(
-            GhostType type,
-            int x,
-            int y,
-            Direction direction
-    ) {
+    public void updateGhostPosition(GhostType type, int x, int y, Direction direction) {
         for (Ghost ghost : ghosts) {
             if (ghost.getType() == type) {
                 ghost.setX(x);
                 ghost.setY(y);
-                ghost.updateDirection(direction);
+                ghost.setDirection(direction);
                 break;
             }
         }
-
         renderGame();
     }
-
-
 
 
     public void startGame() {
@@ -326,7 +305,6 @@ public class PacManGame extends Pane {
     }
 
 
-
     public void winGame(int score) {
         gameStarted = false;
         gameState.win();
@@ -339,7 +317,6 @@ public class PacManGame extends Pane {
     }
 
 
-
     public void loseGame(int score) {
         gameStarted = false;
         gameState.lose();
@@ -350,7 +327,6 @@ public class PacManGame extends Pane {
 
         renderGame();
     }
-
 
 
     public void resetGame() {
@@ -371,31 +347,61 @@ public class PacManGame extends Pane {
     }
 
 
-
-
     public void playerDisconnected(int playerId) {
         gameStarted = false;
         playerDisconnected = true;
 
-        System.out.println(
-                "A(z) " + playerId + ". játékos lecsatlakozott."
-        );
+        System.out.println("A(z) " + playerId + ". játékos lecsatlakozott.");
 
         renderGame();
     }
 
 
+    public void serverDisconnected() {
+        gameStarted = false;
+        serverDisconnected = true;
+        restartRequested = false;
+
+        gameState.pause();
+
+        System.out.println("A szerverkapcsolat megszakadt!");
+
+        renderGame();
+    }
 
 
+    public void connectionFailed() {
+        gameStarted = false;
+        connectionFailed = true;
 
+        gameState.pause();
 
+        renderGame();
+    }
 
+    public void serverFull() {
+        gameStarted = false;
+        serverFull = true;
+
+        gameState.pause();
+
+        renderGame();
+    }
 
 
     private void renderGame() {
         renderer.draw(pacman, pacman2, ghosts, walls, food, gameState);
 
-        if (playerDisconnected) {
+        if (serverFull) {
+            renderer.drawConnectionErrorScreen("A szerver megtelt!");
+
+        } else if (connectionFailed) {
+            renderer.drawConnectionErrorScreen("Nem sikerült csatlakozni a szerverhez!");
+
+        } else if (serverDisconnected) {
+            renderer.drawServerDisconnectedScreen();
+
+        } else if (playerDisconnected) {
             renderer.drawDisconnectedScreen();
 
         } else if (gameState.isGameWon()) {
@@ -410,10 +416,6 @@ public class PacManGame extends Pane {
             renderer.drawWaitingScreen();
         }
     }
-
-
-
-
 
 
 }

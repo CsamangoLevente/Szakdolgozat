@@ -1,10 +1,10 @@
-
 package hu;
 
 public class GameMap {
 
     // X = wall, O = skip, P = pac man, ' ' = food
     // Ghosts: b = blue, o = orange, p = pink, r = red
+
     private final String[] map = {
             "XXXXXXXXXXXXXXXXXXX",
             "X        X        X",
@@ -52,7 +52,6 @@ public class GameMap {
     }
 
 
-
     public int[][] getPacManStartPositions(int tileSize) {
         int[][] positions = new int[2][2];
         int playerCount = 0;
@@ -61,9 +60,7 @@ public class GameMap {
             for (int col = 0; col < map[row].length(); col++) {
                 if (map[row].charAt(col) == 'P') {
                     if (playerCount >= 2) {
-                        throw new IllegalStateException(
-                                "A térképen kettőnél több Pac-Man található!"
-                        );
+                        throw new IllegalStateException("A térképen kettőnél több Pac-Man található!");
                     }
                     positions[playerCount][0] = col * tileSize;
                     positions[playerCount][1] = row * tileSize;
@@ -73,9 +70,7 @@ public class GameMap {
             }
         }
         if (playerCount != 2) {
-            throw new IllegalStateException(
-                    "A térképen pontosan két Pac-Man kezdőpozíció szükséges!"
-            );
+            throw new IllegalStateException("A térképen pontosan két Pac-Man kezdőpozíció szükséges!");
         }
         return positions;
     }

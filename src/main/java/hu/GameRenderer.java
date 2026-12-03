@@ -1,9 +1,9 @@
-
 package hu;
 
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 import java.util.Collection;
 
@@ -41,6 +41,22 @@ public class GameRenderer {
     }
 
 
+    private void drawOverlay() {
+        graphics.setFill(Color.rgb(0, 0, 0, 0.75));
+        graphics.fillRect(0, 0, boardWidth, boardHeight);
+    }
+
+
+    private void drawCenteredText(String message, Color color, int fontSize, double y) {
+        graphics.setFill(color);
+        graphics.setFont(Font.font("Arial", fontSize));
+        Text text = new Text(message);
+        text.setFont(graphics.getFont());
+        double textWidth = text.getLayoutBounds().getWidth();
+        graphics.fillText(message, (boardWidth - textWidth) / 2, y);
+    }
+
+
     private void drawBackground() {
         graphics.setFill(Color.BLACK);
         graphics.fillRect(0, 0, boardWidth, boardHeight);
@@ -75,162 +91,73 @@ public class GameRenderer {
 
 
     public void drawWaitingScreen() {
-        graphics.setFill(Color.rgb(0, 0, 0, 0.75));
-        graphics.fillRect(0, 0, boardWidth, boardHeight);
+        drawOverlay();
 
         graphics.setFill(Color.WHITE);
         graphics.setFont(Font.font("Arial", 22));
 
         String message = "Varakozas a masodik jatekosra...";
 
-        javafx.scene.text.Text text =
-                new javafx.scene.text.Text(message);
+        javafx.scene.text.Text text = new javafx.scene.text.Text(message);
 
         text.setFont(graphics.getFont());
 
         double textWidth = text.getLayoutBounds().getWidth();
 
-        graphics.fillText(
-                message,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2
-        );
+        graphics.fillText(message, (boardWidth - textWidth) / 2, boardHeight / 2);
     }
 
 
     public void drawDisconnectedScreen() {
-        graphics.setFill(Color.rgb(0, 0, 0, 0.75));
-        graphics.fillRect(0, 0, boardWidth, boardHeight);
+        drawOverlay();
 
         graphics.setFill(Color.WHITE);
         graphics.setFont(Font.font("Arial", 22));
 
         String message = "A masik jatekos lecsatlakozott!";
 
-        javafx.scene.text.Text text =
-                new javafx.scene.text.Text(message);
+        javafx.scene.text.Text text = new javafx.scene.text.Text(message);
 
         text.setFont(graphics.getFont());
 
         double textWidth = text.getLayoutBounds().getWidth();
 
-        graphics.fillText(
-                message,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2
-        );
+        graphics.fillText(message, (boardWidth - textWidth) / 2, boardHeight / 2);
     }
 
+
+    public void drawServerDisconnectedScreen() {
+        drawConnectionErrorScreen("A szerverkapcsolat megszakadt!");
+    }
 
 
     public void drawWinScreen(int score) {
-        graphics.setFill(Color.rgb(0, 0, 0, 0.75));
-        graphics.fillRect(0, 0, boardWidth, boardHeight);
-
-        graphics.setFill(Color.YELLOW);
-        graphics.setFont(Font.font("Arial", 32));
-
-        String message = "Győztetek!";
-
-        javafx.scene.text.Text text =
-                new javafx.scene.text.Text(message);
-
-        text.setFont(graphics.getFont());
-
-        double textWidth = text.getLayoutBounds().getWidth();
-
-        graphics.fillText(
-                message,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2
-        );
-
-        graphics.setFill(Color.WHITE);
-        graphics.setFont(Font.font("Arial", 22));
-
-        String scoreMessage = "Végső pontszám: " + score;
-
-        text.setText(scoreMessage);
-        text.setFont(graphics.getFont());
-
-        textWidth = text.getLayoutBounds().getWidth();
-
-        graphics.fillText(
-                scoreMessage,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2 + 40
-        );
+        drawOverlay();
+        drawCenteredText("Győztetek!", Color.YELLOW, 32, boardHeight / 2);
+        drawCenteredText("Végső pontszám: " + score, Color.WHITE, 22, boardHeight / 2 + 40);
     }
-
 
 
     public void drawLoseScreen(int score) {
-        graphics.setFill(Color.rgb(0, 0, 0, 0.75));
-        graphics.fillRect(0, 0, boardWidth, boardHeight);
-
-        graphics.setFill(Color.RED);
-        graphics.setFont(Font.font("Arial", 32));
-
-        String message = "Vesztettetek!";
-
-        javafx.scene.text.Text text =
-                new javafx.scene.text.Text(message);
-
-        text.setFont(graphics.getFont());
-
-        double textWidth = text.getLayoutBounds().getWidth();
-
-        graphics.fillText(
-                message,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2
-        );
-
-        graphics.setFill(Color.WHITE);
-        graphics.setFont(Font.font("Arial", 22));
-
-        String scoreMessage = "Végső pontszám: " + score;
-
-        text.setText(scoreMessage);
-        text.setFont(graphics.getFont());
-
-        textWidth = text.getLayoutBounds().getWidth();
-
-        graphics.fillText(
-                scoreMessage,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2 + 40
-        );
+        drawOverlay();
+        drawCenteredText("Vesztettetek!", Color.RED, 32, boardHeight / 2);
+        drawCenteredText("Végső pontszám: " + score, Color.WHITE, 22, boardHeight / 2 + 40);
     }
 
 
-
     public void drawRestartMessage(boolean restartRequested) {
-        graphics.setFill(Color.WHITE);
-        graphics.setFont(Font.font("Arial", 18));
-
         String message;
-
         if (restartRequested) {
             message = "Várakozás a másik játékosra...";
         } else {
             message = "Mindkét játékos nyomja meg az R billentyűt!";
         }
-
-        javafx.scene.text.Text text =
-                new javafx.scene.text.Text(message);
-
-        text.setFont(graphics.getFont());
-
-        double textWidth = text.getLayoutBounds().getWidth();
-
-        graphics.fillText(
-                message,
-                (boardWidth - textWidth) / 2,
-                boardHeight / 2 + 80
-        );
+        drawCenteredText(message, Color.WHITE, 18, boardHeight / 2 + 80);
     }
 
 
-
+    public void drawConnectionErrorScreen(String message) {
+        drawOverlay();
+        drawCenteredText(message, Color.RED, 24, boardHeight / 2);
+    }
 }
