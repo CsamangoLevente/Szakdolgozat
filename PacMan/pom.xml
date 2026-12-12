@@ -27,7 +27,7 @@
         <artifactId>javafx-maven-plugin</artifactId>
         <version>0.0.8</version>
         <configuration>
-          <mainClass>hu.App</mainClass>
+          <mainClass>hu.client.App</mainClass>
         </configuration>
       </plugin>
     </plugins>
