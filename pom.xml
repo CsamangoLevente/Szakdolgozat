@@ -92,7 +92,7 @@
           <execution>
             <id>default-cli</id>
             <configuration>
-              <mainClass>hu.ArcadeFx/hu.ArcadeFx.App</mainClass>
+              <mainClass>hu.arcadefx/hu.arcadefx.App</mainClass>
             </configuration>
           </execution>
         </executions>
